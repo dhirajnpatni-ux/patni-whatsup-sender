@@ -17,9 +17,12 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Build Debug APK
+      - name: Configure Android SDK & Build APK
         run: |
-          gradle assembleDebug --no-daemon --stacktrace
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          wget -q https://services.gradle.org/distributions/gradle-8.4-bin.zip
+          unzip -q gradle-8.4-bin.zip
+          ./gradle-8.4/bin/gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
