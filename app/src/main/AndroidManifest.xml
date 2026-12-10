@@ -15,10 +15,10 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@drawable/ic_app_logo"
         android:label="Patni Investments"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
-
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
             android:exported="true">
