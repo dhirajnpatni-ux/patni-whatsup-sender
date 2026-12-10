@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 17
+       cache: 'gradle'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
