@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (isRunning && waitingForReturn) {
             waitingForReturn = false
+            WhatsAppAutoService.isSendingActive = false
             handler.removeCallbacksAndMessages(null)
 
             val finishedCust = activeCustomer
@@ -112,15 +113,11 @@ class MainActivity : AppCompatActivity() {
                 refreshList()
                 statusLabel.text = "Removed Non-WA: ${finishedCust.name}. Next in 2s..."
                 handler.postDelayed({ processNextCustomer() }, 2000L)
-            } else if (WhatsAppAutoService.messageSentConfirmed) {
+            } else {
                 WhatsAppAutoService.messageSentConfirmed = false
                 val gapSec = (delayInput.text.toString().toLongOrNull() ?: 5L).coerceAtLeast(3L)
-                statusLabel.text = "Sent [${currentIndex}/${sendingQueue.size}]. Next in ${gapSec}s..."
+                statusLabel.text = "Done [${currentIndex}/${sendingQueue.size}]. Next in ${gapSec}s..."
                 handler.postDelayed({ processNextCustomer() }, gapSec * 1000L)
-            } else {
-                isRunning = false
-                WhatsAppAutoService.isSendingActive = false
-                statusLabel.text = "Paused (Send not confirmed). Tap START to resume."
             }
         }
     }
@@ -143,7 +140,6 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#F4F6F9"))
         }
 
-        // 1. Royal Blue & Gold Header with Menu Button
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -180,7 +176,6 @@ class MainActivity : AppCompatActivity() {
         header.addView(menuBtn)
         root.addView(header)
 
-        // Gold Accent Line
         val goldLine = View(this).apply {
             setBackgroundColor(Color.parseColor("#D4AF37"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3))
@@ -193,7 +188,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(10))
         }
 
-        // 2. Horizontal Group Chips Bar
         val chipScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, dp(2), 0, dp(6))
@@ -205,7 +199,6 @@ class MainActivity : AppCompatActivity() {
         chipScroll.addView(groupChipsContainer)
         body.addView(chipScroll)
 
-        // 3. Search + Select All + Assign Groups Row
         val searchBox = EditText(this).apply {
             hint = "Search customer name or mobile..."
             textSize = 13f
@@ -261,7 +254,6 @@ class MainActivity : AppCompatActivity() {
         actionBar.addView(assignBtn)
         body.addView(actionBar)
 
-        // 4. Customer Contact List
         adapter = CustomerAdapter()
         listView = ListView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -272,7 +264,6 @@ class MainActivity : AppCompatActivity() {
         }
         body.addView(listView)
 
-        // 5. Large Comfortable Message Typing Box
         messageInput = EditText(this).apply {
             hint = "यहाँ अपना मैसेज लिखें ({name} लिखने पर कस्टमर का नाम अपने आप आएगा)..."
             minLines = 4
@@ -288,7 +279,6 @@ class MainActivity : AppCompatActivity() {
         }
         body.addView(messageInput)
 
-        // 6. Compact Single-Line Attachment & Delay Row
         val attachRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -353,7 +343,6 @@ class MainActivity : AppCompatActivity() {
         attachRow.addView(secLbl)
         body.addView(attachRow)
 
-        // 7. Status & Start/Stop Buttons
         statusLabel = TextView(this).apply {
             text = "Ready (${if (targetPackage == "com.whatsapp.w4b") "WA Business" else "Normal WA"})"
             setTextColor(Color.parseColor("#0D2B52"))
@@ -469,7 +458,6 @@ class MainActivity : AppCompatActivity() {
             groupChipsContainer.addView(chip)
         }
 
-        // Quick + New Group Chip
         val addChip = TextView(this).apply {
             text = "+ New Group"
             textSize = 12f
@@ -734,6 +722,7 @@ class MainActivity : AppCompatActivity() {
         waitingForReturn = true
         WhatsAppAutoService.messageSentConfirmed = false
         WhatsAppAutoService.lastNumberInvalid = false
+        WhatsAppAutoService.targetPkg = targetPackage
         WhatsAppAutoService.isSendingActive = true
 
         try {
@@ -797,7 +786,6 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("PatniSenderPrefs", Context.MODE_PRIVATE)
         prefs.edit().putString("full_backup_json", jsonStr).apply()
 
-        // Auto-update local backup file continuously for Android Google Drive Cloud Backup
         try {
             val backupFile = File(filesDir, "Patni_Groups_Backup.json")
             backupFile.writeText(jsonStr)
@@ -844,7 +832,6 @@ class MainActivity : AppCompatActivity() {
                 return
             } catch (_: Exception) { }
         }
-        // Migrate old v2.1 data if present
         val oldCustStr = prefs.getString("customers", null) ?: return
         try {
             val arr = JSONArray(oldCustStr)
@@ -931,7 +918,6 @@ class MainActivity : AppCompatActivity() {
             infoBox.addView(nameTv)
             infoBox.addView(phoneTv)
 
-            // Group Badges Container (Shows multiple groups side-by-side)
             val badgesBox = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
