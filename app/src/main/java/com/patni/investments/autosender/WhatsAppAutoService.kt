@@ -1,7 +1,10 @@
 package com.patni.investments.autosender
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -14,17 +17,34 @@ class WhatsAppAutoService : AccessibilityService() {
         @Volatile var lastClickTime: Long = 0L
         @Volatile var messageSentConfirmed: Boolean = false
         @Volatile var lastNumberInvalid: Boolean = false
+        @Volatile var targetPkg: String = "com.whatsapp.w4b"
     }
 
     private val handler = Handler(Looper.getMainLooper())
+
+    private val periodicScanner = object : Runnable {
+        override fun run() {
+            if (isSendingActive) {
+                scanAndAct()
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!isSendingActive) return
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != "com.whatsapp.w4b" && pkg != "com.whatsapp") return
+        targetPkg = pkg
+        scanAndAct()
+        handler.removeCallbacks(periodicScanner)
+        handler.postDelayed(periodicScanner, 1000L)
+    }
 
+    private fun scanAndAct() {
+        if (!isSendingActive) return
         val now = System.currentTimeMillis()
-        if (now - lastClickTime < 1800) return
+        if (now - lastClickTime < 1500) return
 
         val root = rootInActiveWindow ?: return
 
@@ -37,12 +57,12 @@ class WhatsAppAutoService : AccessibilityService() {
             return
         }
 
-        // 2. Otherwise click Send button
-        if (tryClickSend(root, pkg)) {
+        // 2. Try clicking Send button
+        if (tryClickSend(root, targetPkg)) {
             lastClickTime = System.currentTimeMillis()
             isSendingActive = false
             messageSentConfirmed = true
-            returnToApp(1800L)
+            returnToApp(2000L)
         }
     }
 
@@ -64,16 +84,79 @@ class WhatsAppAutoService : AccessibilityService() {
         }
         if (!foundError) return false
 
-        val okLabels = listOf("OK", "ठीक है")
-        for (lbl in okLabels) {
+        for (lbl in listOf("OK", "ठीक है")) {
             val okNodes = root.findAccessibilityNodeInfosByText(lbl)
             for (node in okNodes) {
-                if (node.isVisibleToUser) {
-                    clickNodeOrParent(node)
-                }
+                if (node.isVisibleToUser) clickNodeOrParent(node)
             }
         }
         return true
+    }
+
+    private fun tryClickSend(root: AccessibilityNodeInfo, pkg: String): Boolean {
+        val ids = listOf(
+            "$pkg:id/send",
+            "$pkg:id/media_send",
+            "$pkg:id/send_media_btn",
+            "$pkg:id/caption_send"
+        )
+        for (id in ids) {
+            val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            for (node in nodes) {
+                if (node.isVisibleToUser && clickNodeOrParent(node)) return true
+            }
+        }
+
+        val descList = listOf("Send", "भेजें")
+        for (desc in descList) {
+            val nodes = root.findAccessibilityNodeInfosByText(desc)
+            for (node in nodes) {
+                val cd = node.contentDescription?.toString() ?: ""
+                if (cd.equals(desc, ignoreCase = true) && node.isVisibleToUser) {
+                    if (clickNodeOrParent(node)) return true
+                }
+            }
+        }
+
+        // Fallback: Bottom-right clickable button on Media Preview screen
+        val dm = resources.displayMetrics
+        val minX = (dm.widthPixels * 0.70).toInt()
+        val minY = (dm.heightPixels * 0.75).toInt()
+        val candidate = findBottomRightButton(root, minX, minY)
+        if (candidate != null) {
+            if (candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            val rect = Rect()
+            candidate.getBoundsInScreen(rect)
+            if (!rect.isEmpty) {
+                tapScreen(rect.centerX().toFloat(), rect.centerY().toFloat())
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun findBottomRightButton(node: AccessibilityNodeInfo?, minX: Int, minY: Int): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isVisibleToUser && node.isClickable) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            val cls = node.className?.toString() ?: ""
+            if (rect.left >= minX && rect.top >= minY && (cls.contains("ImageButton") || cls.contains("Button") || cls.contains("ImageView"))) {
+                return node
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val found = findBottomRightButton(node.getChild(i), minX, minY)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun tapScreen(x: Float, y: Float) {
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0, 60)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        dispatchGesture(gesture, null, null)
     }
 
     private fun returnToApp(delayMs: Long) {
@@ -87,27 +170,6 @@ class WhatsAppAutoService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
         }, delayMs)
-    }
-
-    private fun tryClickSend(root: AccessibilityNodeInfo, pkg: String): Boolean {
-        val ids = listOf("$pkg:id/send", "$pkg:id/media_send")
-        for (id in ids) {
-            val nodes = root.findAccessibilityNodeInfosByViewId(id)
-            for (node in nodes) {
-                if (node.isVisibleToUser && clickNodeOrParent(node)) return true
-            }
-        }
-        val descList = listOf("Send", "भेजें")
-        for (desc in descList) {
-            val nodes = root.findAccessibilityNodeInfosByText(desc)
-            for (node in nodes) {
-                val cd = node.contentDescription?.toString() ?: ""
-                if (cd.equals(desc, ignoreCase = true) && node.isVisibleToUser) {
-                    if (clickNodeOrParent(node)) return true
-                }
-            }
-        }
-        return false
     }
 
     private fun clickNodeOrParent(node: AccessibilityNodeInfo?): Boolean {
