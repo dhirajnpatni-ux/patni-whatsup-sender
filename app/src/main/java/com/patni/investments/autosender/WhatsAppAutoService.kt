@@ -48,7 +48,6 @@ class WhatsAppAutoService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
 
-        // 1. Check if number is NOT on WhatsApp
         if (detectAndDismissInvalidNumber(root)) {
             lastClickTime = System.currentTimeMillis()
             isSendingActive = false
@@ -57,12 +56,11 @@ class WhatsAppAutoService : AccessibilityService() {
             return
         }
 
-        // 2. Try clicking Send button
         if (tryClickSend(root, targetPkg)) {
             lastClickTime = System.currentTimeMillis()
             isSendingActive = false
             messageSentConfirmed = true
-            returnToApp(2000L)
+            returnToApp(1600L)
         }
     }
 
@@ -118,7 +116,6 @@ class WhatsAppAutoService : AccessibilityService() {
             }
         }
 
-        // Fallback: Bottom-right clickable button on Media Preview screen
         val dm = resources.displayMetrics
         val minX = (dm.widthPixels * 0.70).toInt()
         val minY = (dm.heightPixels * 0.75).toInt()
@@ -160,16 +157,31 @@ class WhatsAppAutoService : AccessibilityService() {
     }
 
     private fun returnToApp(delayMs: Long) {
+        // Step 1: First System Back to exit WhatsApp chat/preview
         handler.postDelayed({
-            try {
-                val backIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                }
-                startActivity(backIntent)
-            } catch (_: Exception) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        }, delayMs)
+
+        // Step 2: Second System Back if still inside WhatsApp Business home screen
+        handler.postDelayed({
+            val currentPkg = rootInActiveWindow?.packageName?.toString() ?: ""
+            if (currentPkg == "com.whatsapp.w4b" || currentPkg == "com.whatsapp") {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
-        }, delayMs)
+        }, delayMs + 750L)
+
+        // Step 3: Fallback direct bring-to-front if still not on Patni Bulk Sender
+        handler.postDelayed({
+            val currentPkg = rootInActiveWindow?.packageName?.toString() ?: ""
+            if (currentPkg != packageName) {
+                try {
+                    val backIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    }
+                    startActivity(backIntent)
+                } catch (_: Exception) { }
+            }
+        }, delayMs + 1400L)
     }
 
     private fun clickNodeOrParent(node: AccessibilityNodeInfo?): Boolean {
